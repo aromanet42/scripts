@@ -686,6 +686,22 @@
         name: ['libxml2-utils', 'ack-grep', 'htop', 'curl']
         state: present
 
+    - name: Download Homebrew installer
+      tags:
+        - brew
+      get_url:
+        url: https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
+        dest: /tmp/brew.sh
+
+    - name: Install Homebrew
+      tags:
+        - brew
+      script: /tmp/brew.sh
+      args:
+        creates: /home/linuxbrew/.linuxbrew/bin/brew
+      environment:
+        NONINTERACTIVE: "1"
+
     - name: Install Xournal (PDF editor)
       become: yes
       apt: 
