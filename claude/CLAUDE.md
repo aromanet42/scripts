@@ -1,3 +1,12 @@
+## Communication preferences
+
+- Don't use acronyms unless the user has already used them first.
+- Never assume anything. In doubt, always ask the user.
+
+## IntelliJ projects
+
+@~/.claude/ide-projects.md
+
 ## Git commits
 
 Always invoke the `git-commit` skill before making any commit.
