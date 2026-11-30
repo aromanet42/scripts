@@ -38,12 +38,26 @@ If the user says "hurry", "just batch it", "skip the back-and-forth": say plainl
 | "I'll post one combined reply for all of this author's comments" | One GitHub reply per comment, always. |
 | "I'll use the repo's usual JIRA-ticket commit convention" | The commit message for this skill is fixed: `fix: {author} review`, no ticket prefix, no exceptions. |
 | "It's handled and the reviewer is a person, resolving saves them a click" | Human reviewers resolve their own threads after reading the reply. Never resolve one. |
+| "This skill doesn't mention conventions, so its steps are the whole procedure" | The skill sits on top of the project's rules. Step 1 is mandatory and the project rules apply to every line you write. |
 
-**Hard rule: never resolve a thread that was not started by Copilot.** Only a thread whose first comment author is `copilot-pull-request-reviewer` (after the `[bot]` normalization of Step 3) may be resolved, and only as described in Step 5. Any other author, including other bots, is reply-only.
+**Hard rule: never resolve a thread that was not started by Copilot.** Only a thread whose first comment author is `copilot-pull-request-reviewer` (after the `[bot]` normalization of Step 4) may be resolved, and only as described in Step 6. Any other author, including other bots, is reply-only.
 
-Red flags — stop if you notice yourself about to: move to the next comment without the user having replied; write one commit spanning two authors; post one combined "fixed a few things" reply instead of per-comment replies; resolve a thread whose author is not `copilot-pull-request-reviewer`; resolve a Copilot thread before replying, or with a reason the user did not decide.
+Red flags — stop if you notice yourself about to: edit a file without having read `AGENTS.md` and the convention documents it references (symlinks followed); move to the next comment without the user having replied; write one commit spanning two authors; post one combined "fixed a few things" reply instead of per-comment replies; resolve a thread whose author is not `copilot-pull-request-reviewer`; resolve a Copilot thread before replying, or with a reason the user did not decide.
 
-## Step 1 — Identify the PR
+## Step 1 — Load the project conventions
+
+Before fetching any comment, read the conventions of the repo you are about to change. Do not rely on memory or on a project file merely pointing to them.
+
+1. Read `AGENTS.md` at the repo root if it exists.
+2. Read every convention document it points to (for example the rules under `.claude/rules/`), including those for tests. Follow pointers until there are none left.
+3. Also read `CLAUDE.md` and `CONTRIBUTING.md` if they exist.
+4. Tell the user in one line which files you read ("conventions loaded: AGENTS.md, .claude/rules/..."). If none exist, say so.
+
+Some projects use symlinks in `.claude/rules/` (files or whole directories). Always follow them: list with `find -L` (a plain `find` or `ls -R` does not descend into symlinked directories) and read each target.
+
+Re-read the relevant rule files after a context compaction, or when a fix touches an area (tests, API, front end) whose rules you have not read.
+
+## Step 2 — Identify the PR
 
 ```bash
 gh pr view [PR_NUMBER] --json number,title,baseRefName,headRefName,commits
@@ -51,7 +65,7 @@ gh pr view [PR_NUMBER] --json number,title,baseRefName,headRefName,commits
 
 If no PR number was given, run `gh pr view` against the current branch. If that fails, ask the user.
 
-## Step 2 — Fetch every comment
+## Step 3 — Fetch every comment
 
 Pull from all three sources — none should be skipped (then drop the ignorable bot comments, see below). Run each command on its own, never chained with `&&` or `;`:
 
@@ -77,7 +91,7 @@ gh api graphql -F owner="{owner}" -F repo="{repo}" -F pr={n} -f query='
 ```
 Skip any thread where `isResolved` is `true` — it's already handled.
 
-Keep a mapping in your working notes: thread `id` (`PRRT_...`) ↔ first comment `databaseId` ↔ first comment author. Step 5 replies with the `databaseId` and resolves with the thread `id`.
+Keep a mapping in your working notes: thread `id` (`PRRT_...`) ↔ first comment `databaseId` ↔ first comment author. Step 6 replies with the `databaseId` and resolves with the thread `id`.
 
 Use the `diffHunk` field, not the `line` number, to locate the code being discussed — inline comments anchor to a commit snapshot and line numbers can drift as the branch evolves. Read the current file for up-to-date context, but identify *which* code the comment is about from `diffHunk`.
 
@@ -103,11 +117,11 @@ Ignore **global** comments (formal review bodies and top-level conversation comm
 
 Tell the user in one line what was ignored ("ignoring 2 bot comments: ...") so they can override.
 
-## Step 3 — Group by author
+## Step 4 — Group by author
 
-Group every comment gathered in Step 2 (inline + formal review body + top-level) by the comment author's login, after normalizing it: the sources disagree on the login of the same author (`copilot-pull-request-reviewer` in GraphQL, `copilot-pull-request-reviewer[bot]` in the REST reviews), so strip a trailing `[bot]` before grouping. Process authors in whatever order they first appear.
+Group every comment gathered in Step 3 (inline + formal review body + top-level) by the comment author's login, after normalizing it: the sources disagree on the login of the same author (`copilot-pull-request-reviewer` in GraphQL, `copilot-pull-request-reviewer[bot]` in the REST reviews), so strip a trailing `[bot]` before grouping. Process authors in whatever order they first appear.
 
-## Step 4 — Per author, per comment
+## Step 5 — Per author, per comment
 
 For each author, for each of their comments in order:
 
@@ -115,7 +129,7 @@ For each author, for each of their comments in order:
 2. **Analyze**: is this pertinent? Classify it — bug, enhancement, nit, false positive/misunderstanding, or already fixed elsewhere — and state your reasoning.
 3. **State a suggested fix**, or explicitly say no fix is needed and why.
 4. **Stop.** Let the user respond: ask questions, challenge the analysis, request more detail. Keep discussing as long as they want. Do not treat your own steps 1–3 as approval, and do not proceed on a guessed answer.
-5. Once the user has told you what to do, **do exactly that** (fix as suggested, fix differently, or no fix).
+5. Once the user has told you what to do, **do exactly that** (fix as suggested, fix differently, or no fix). **Before writing any code for a fix**, check it against the conventions loaded in Step 1 (method size, naming, test style, and so on). If you have not loaded them, stop and do Step 1 now.
 6. **Summarize concisely** what was actually done, or confirm nothing was changed. For an inline thread started by Copilot, also state the resolution reason that will be applied, so the user can correct it at this same gate. The reason follows the user's decision, never your guess:
 
    | User's decision on the comment | `resolutionReason` (GitHub label) |
@@ -130,10 +144,10 @@ For each author, for each of their comments in order:
 
 After all of one author's comments are resolved this way, and before moving to the next author:
 
-- Reply on GitHub to **each of that author's comments individually** (Step 5 below).
-- Make **exactly one commit** covering all of that author's approved fixes (Step 6 below).
+- Reply on GitHub to **each of that author's comments individually** (Step 6 below).
+- Make **exactly one commit** covering all of that author's approved fixes (Step 7 below).
 
-## Step 5 — Reply on GitHub, one reply per comment
+## Step 6 — Reply on GitHub, one reply per comment
 
 For a fixed comment: reply `Fixed` (add one short clause only if the fix meaningfully diverged from the suggestion, e.g. `Fixed — renamed to unroundedRefundAmount`). For a not-fixed comment: a concise one-line explanation of why. Never combine multiple comments' outcomes into a single reply. Never put a commit SHA in a reply: replies are posted before the user pushes, so GitHub cannot resolve it.
 
@@ -146,7 +160,7 @@ gh api repos/{owner}/{repo}/issues/{n}/comments -X POST -f body="..."
 
 ### Resolve Copilot threads
 
-For each inline thread started by `copilot-pull-request-reviewer`: post the reply first, then resolve the thread with the reason approved in Step 4. These are two separate calls, one reply and one resolution per thread, never combined into a single GraphQL request. If the reply fails, do not resolve.
+For each inline thread started by `copilot-pull-request-reviewer`: post the reply first, then resolve the thread with the reason approved in Step 5. These are two separate calls, one reply and one resolution per thread, never combined into a single GraphQL request. If the reply fails, do not resolve.
 
 ```bash
 gh api graphql -f threadId="PRRT_xxx" -f reason="ADDRESSED" -f query='
@@ -157,9 +171,9 @@ gh api graphql -f threadId="PRRT_xxx" -f reason="ADDRESSED" -f query='
   }'
 ```
 
-`threadId` is the thread's `id` from Step 2, not a comment `databaseId`. Only inline threads can be resolved: formal review bodies and top-level comments are not threads, so they only get a reply. Threads of any other author: reply only, never resolve.
+`threadId` is the thread's `id` from Step 3, not a comment `databaseId`. Only inline threads can be resolved: formal review bodies and top-level comments are not threads, so they only get a reply. Threads of any other author: reply only, never resolve.
 
-## Step 6 — One commit per author
+## Step 7 — One commit per author
 
 Invoke the `git-commit` skill (required before any commit) but use exactly this message, regardless of the repo's normal commit convention (no JIRA/ticket prefix):
 
@@ -176,13 +190,14 @@ Stage only the files touched while addressing this author's comments.
 | Thread already resolved | Skip, don't reanalyze |
 | Comment's line number looks stale | Use `diffHunk` to find the real target |
 | User hasn't replied yet | Do nothing, wait |
-| Copilot inline thread, reply posted | Resolve with the reason approved in Step 4 |
+| Copilot inline thread, reply posted | Resolve with the reason approved in Step 5 |
 | Human reviewer's thread, reply posted | Do not resolve, the reviewer does it |
 | Author's last comment just got approved | Reply to each of their comments (and resolve Copilot threads), then one commit, then move to next author |
 | Committing | Use the `git-commit` skill, message exactly `fix: {author} review` |
 
 ## Common mistakes
 
+- Writing a fix before reading the project's coding conventions (Step 1), or missing rules because a symlink in `.claude/rules/` was not followed.
 - Skipping the discussion step because the fix "seems obvious."
 - Replying to GitHub once for an author instead of once per comment.
 - Using the repo's usual commit convention (e.g. a JIRA prefix) instead of the fixed `fix: {author} review` format.
