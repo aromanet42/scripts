@@ -98,14 +98,25 @@ Then state in one line per repository which rule files were loaded and which wer
 
 Review the diff of the branch against the base branch, or the uncommitted changes. Read the surrounding code whenever the diff alone does not answer a question.
 
-- **Rules**: the changes follow every loaded rule and convention.
-- **Classic review**: obvious bugs, error handling, edge cases, security, bad patterns, naming, missing or weak tests, anything a careful reviewer flags.
+- **Rules**: the changes follow every loaded rule and convention. Rules also limit what the review may report: an exemption ("don't test X") or a condition ("validate when Y") applies to the reviewer exactly as it applies to the author.
+- **Classic review**: obvious bugs, error handling, edge cases, security, bad patterns, naming, missing or weak tests, anything a careful reviewer flags. These bullets are generic: they never override a loaded rule on the same topic (see "Check each finding against the rules").
 - **Consistency**: the changes agree with each other and with the surrounding code.
 - **Documentation**: documentation that describes changed behavior (README, docs, API specifications, changelogs, comments) was updated.
 - **Dead code**: code, imports, parameters, configuration or files that became unused because of the changes. Search for usages instead of guessing.
 - **Backend and frontend together**: when the review covers both, every new or changed backend API (path, method, parameters, request and response shape, status codes) matches how the frontend calls and consumes it.
 
 Anything that could not be verified (a rule that is ambiguous, a usage that could not be found, a repository that is not available locally) is reported as **not checked**, never as fine.
+
+### Check each finding against the rules
+
+Before a candidate finding goes into the report, confront it with the loaded rules. Reading the rules in Step 2 is not enough: they were read before the code, and nothing else makes the review come back to them.
+
+1. Find the loaded rule that covers the topic of the finding (tests, validation, data transfer objects, error handling, naming, and so on). Reopen that rule file and quote the part that applies, with its condition.
+2. Drop the finding if the rule exempts the case, or if the conditions the rule sets are not met. A rule's instruction only applies inside its scope: check the scope before using the instruction.
+3. Keep the finding if the rule applies, and name the rule in the report.
+4. No rule covers the topic: keep the finding and label its rule as "not in the rules" in the report. Never invent a rule to justify it.
+
+For a "missing test" finding, name the untested logic: a condition, a transformation or a validation. If there is none (the method only forwards its arguments), it is a trivial delegation: do not report it. Likewise, a refactor is not a reason to ask for tests when existing tests already cover the behavior.
 
 ## Step 4 — Check against the ticket
 
@@ -120,7 +131,7 @@ If the ticket is unclear or contradicts itself, say which part and do not choose
 
 ## Step 5 — Report and offer fixes
 
-Give the findings as **one single numbered list**, most severe first, numbered 1, 2, 3... with no sections, no restart of the numbering and no skipped number, so the user can answer by number. For each: repository, `file:line`, what is wrong, why, and the rule it breaks if any.
+Give the findings as **one single numbered list**, most severe first, numbered 1, 2, 3... with no sections, no restart of the numbering and no skipped number, so the user can answer by number. For each: repository, `file:line`, what is wrong, why, and the rule it breaks. The rule is never omitted: either the rule file and the quoted part, or "not in the rules" when no loaded rule covers the topic.
 
 A ticket point that is missing or only partly done, and a change the ticket does not ask for, are findings and go in this list. Ticket points that are fully done are summarised in one unnumbered line after the list.
 
@@ -133,6 +144,8 @@ This skill never commits. If the user then asks for a commit, use the `git-commi
 ## Common mistakes
 
 - Reading code before loading the rules, then assuming what the rules say.
+- Reporting a finding without confronting it with the rule on the same topic, so an exemption (for example "don't test trivial delegation methods") is ignored.
+- Applying the instruction of a rule without checking its condition or scope (for example requiring validation where none is needed).
 - Reviewing sibling repositories on a different branch than the one with the same name.
 - Guessing an ecosystem from repository names instead of what `AGENTS.md` and `CLAUDE.md` say.
 - Skipping the confirmation of the repositories and branches.
